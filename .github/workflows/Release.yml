@@ -28,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -35,26 +37,68 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Publish single-file EXE
-        run: dotnet publish -c Release -o ./publish
+        run: dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ inputs.version }}.0 -o publish
 
-      - name: Prepare release body
+      - name: Prepare release body and update CHANGELOG.md
         id: notes
         shell: pwsh
         run: |
-          $version = "${{ inputs.version }}"
+          $version = "${{ inputs.version }}".Trim().TrimStart('v', 'V')
+          $date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")
           $customNotes = @'
           ${{ inputs.changelog }}
           '@.Trim()
 
           if ([string]::IsNullOrWhiteSpace($customNotes)) {
-            $body = "## Release v$version`n`nStandalone Windows tray Rich Presence client for 420 Clan."
+            $body = "### Added`n- Release v$version of 420 Clan Rich Presence (`420-clan-rpc.exe`)."
           } else {
             $body = $customNotes
           }
 
+          $changelogPath = Join-Path (Get-Location) "CHANGELOG.md"
+          if (-not (Test-Path -Path $changelogPath)) {
+            $initial = @(
+              "# Changelog",
+              "",
+              "All notable changes to **420 Clan Rich Presence** (`420-clan-rpc.exe`) will be documented in this file.",
+              "",
+              "## [Unreleased]",
+              ""
+            ) -join "`n"
+            Set-Content -Path $changelogPath -Value $initial -Encoding utf8
+          }
+
+          $existing = Get-Content -Path $changelogPath -Raw -Encoding utf8
+          $sectionHeader = "## [$version] - $date"
+          $newEntry = "$sectionHeader`n`n$body"
+
+          if ($existing -match "(?m)^## \[Unreleased\]\s*$") {
+            $updated = [regex]::Replace(
+              $existing,
+              "(?m)^## \[Unreleased\]\s*$",
+              "## [Unreleased]`n`n$newEntry",
+              1
+            )
+          } else {
+            $updated = "$existing.TrimEnd()`n`n$newEntry`n"
+          }
+
+          Set-Content -Path $changelogPath -Value $updated.TrimEnd() + "`n" -Encoding utf8
+
           $bodyFile = Join-Path $env:RUNNER_TEMP "release_notes.md"
-          Set-Content -Path $bodyFile -Value $body -Encoding utf8
+          Set-Content -Path $bodyFile -Value "## [$version] - $date`n`n$body" -Encoding utf8
           "body_file=$bodyFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Commit CHANGELOG.md
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- CHANGELOG.md; then
+            git add CHANGELOG.md
+            git commit -m "chore(release): update CHANGELOG.md for v${{ inputs.version }} [skip ci]"
+            git push
+          fi
 
       - name: Create GitHub Release and upload EXE
         uses: softprops/action-gh-release@v2
