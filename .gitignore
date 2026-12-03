@@ -1,4 +1,5 @@
-node_modules/
-*.exe
-*.new
-_update_420_rpc.bat
+bin/
+obj/
+publish/
+*.user
+*.suo
