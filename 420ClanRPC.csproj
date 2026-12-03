@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>420-clan-rpc</AssemblyName>
-    <Version>1.1.2</Version>
+    <Version>1.1.3</Version>
     <ApplicationIcon>logo.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
