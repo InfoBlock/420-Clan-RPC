@@ -511,7 +511,7 @@ internal static class Program
                 Assets = new Assets
                 {
                     LargeImageKey = "420_clan",
-                    LargeImageText = "420 CLAN 🌿 💚"
+                    LargeImageText = $"420 CLAN 🌿💚 (v{GetCurrentVersionString()})"
                 }
             };
 
