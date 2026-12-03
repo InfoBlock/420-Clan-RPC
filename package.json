@@ -1,0 +1,27 @@
+{
+  "name": "420-clan-rpc",
+  "version": "1.0.0",
+  "description": "Discord RPC for 420 Clan",
+  "main": "420.js",
+  "scripts": {
+    "start": "node 420.js",
+    "build": "pkg 420.js --targets node18-win-x64 --output 420-clan-rpc.exe"
+  },
+  "keywords": [],
+  "author": "InfoBlock",
+  "license": "ISC",
+  "type": "commonjs",
+  "pkg": {
+    "assets": [
+      "assets/icon/420-clan.ico"
+    ],
+    "icon": "assets/icon/420-clan.ico"
+  },
+  "dependencies": {
+    "discord-rpc": "^4.0.1",
+    "systray2": "^2.1.4"
+  },
+  "devDependencies": {
+    "pkg": "^5.8.1"
+  }
+}
