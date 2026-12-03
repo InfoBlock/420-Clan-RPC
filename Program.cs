@@ -8,8 +8,6 @@ namespace ClanRpc420;
 internal static class Program
 {
     private const string ClientId = "1540293363889217577";
-    private const string ButtonLabel = "Join 420 Clan";
-    private const string ButtonUrl = "https://discord.com/invite/Eh6weTmxfW";
 
     // GitHub Release settings
     private const string GitHubOwner = "InfoBlock";
@@ -268,14 +266,6 @@ internal static class Program
                 {
                     LargeImageKey = "420_clan",
                     LargeImageText = "420 CLAN 🌿 💚"
-                },
-                Buttons = new[]
-                {
-                    new DiscordRPC.Button
-                    {
-                        Label = ButtonLabel,
-                        Url = ButtonUrl
-                    }
                 }
             });
         }
