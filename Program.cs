@@ -16,6 +16,7 @@ internal static class Program
     private const string GitHubRepo = "420-discord-rpc";
     private const string AssetName = "420-clan-rpc.exe";
 
+    // Exact server creation time: August 24, 2026 at 6:58 PM Berlin Time (CEST, UTC+2)
     private static readonly DateTime ServerCreatedAtUtc =
         DateTimeOffset.Parse("2026-08-24T18:58:00+02:00").UtcDateTime;
 
@@ -59,7 +60,7 @@ internal static class Program
 
         ConnectRpc();
 
-        _presenceTimer = new System.Windows.Forms.Timer { Interval = 15_000 };
+        _presenceTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
         _presenceTimer.Tick += (_, _) =>
         {
             if (!_enabled || _isUpdating) return;
@@ -75,7 +76,7 @@ internal static class Program
         };
         _presenceTimer.Start();
 
-        _updateTimer = new System.Windows.Forms.Timer { Interval = 30 * 60 * 1000 };
+        _updateTimer = new System.Windows.Forms.Timer { Interval = 60 * 60 * 1000 };
         _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync();
         _updateTimer.Start();
 
