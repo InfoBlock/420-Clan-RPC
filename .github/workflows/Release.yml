@@ -37,7 +37,7 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Publish single-file EXE
-        run: dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ inputs.version }}.0 -o publish
+        run: dotnet publish -c Release -o ./publish
 
       - name: Prepare release body and update CHANGELOG.md
         id: notes
