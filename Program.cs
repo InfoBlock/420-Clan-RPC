@@ -8,13 +8,14 @@ namespace ClanRpc420;
 internal static class Program
 {
     private const string ClientId = "1540293363889217577";
+    private const string ButtonLabel = "Join 420 Clan";
+    private const string ButtonUrl = "https://discord.com/invite/Eh6weTmxfW";
 
     // GitHub Release settings
     private const string GitHubOwner = "InfoBlock";
     private const string GitHubRepo = "420-discord-rpc";
     private const string AssetName = "420-clan-rpc.exe";
 
-    // Exact server creation time: August 24, 2026 at 6:58 PM Berlin Time (CEST, UTC+2)
     private static readonly DateTime ServerCreatedAtUtc =
         DateTimeOffset.Parse("2026-08-24T18:58:00+02:00").UtcDateTime;
 
@@ -107,7 +108,7 @@ internal static class Program
         }
         catch
         {
-            // Fall back to default application icon
+
         }
 
         return SystemIcons.Application;
@@ -172,7 +173,6 @@ internal static class Program
         void Apply()
         {
             string tip = GetCurrentTooltip();
-            // Windows NotifyIcon Text has a 127-character limit
             _trayIcon.Text = tip.Length > 127 ? tip[..127] : tip;
 
             if (_statusItem is not null)
@@ -266,6 +266,14 @@ internal static class Program
                 {
                     LargeImageKey = "420_clan",
                     LargeImageText = "420 CLAN 🌿 💚"
+                },
+                Buttons = new[]
+                {
+                    new DiscordRPC.Button
+                    {
+                        Label = ButtonLabel,
+                        Url = ButtonUrl
+                    }
                 }
             });
         }
@@ -299,7 +307,7 @@ internal static class Program
             }
             catch
             {
-                // Ignore clear errors when disconnected
+
             }
         }
 
@@ -449,7 +457,7 @@ internal static class Program
         }
         catch
         {
-            // Ignore RPC cleanup errors on exit
+
         }
         finally
         {
