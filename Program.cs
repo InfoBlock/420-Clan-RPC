@@ -1,9 +1,17 @@
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text.Json;
+using System.Threading;
 using DiscordRPC;
+using Microsoft.Win32;
 
 namespace ClanRpc420;
+
+internal sealed class AppConfig
+{
+    public bool JoinDiscordButton { get; set; } = true;
+    public bool RichPresenceEnabled { get; set; } = true;
+}
 
 internal static class Program
 {
@@ -11,12 +19,15 @@ internal static class Program
     private const string ButtonLabel = "Join 420 Clan";
     private const string ButtonUrl = "https://discord.com/invite/Eh6weTmxfW";
 
-    // GitHub Release settings
     private const string GitHubOwner = "InfoBlock";
     private const string GitHubRepo = "420-discord-rpc";
     private const string AssetName = "420-clan-rpc.exe";
 
-    // Exact server creation time: August 24, 2026 at 6:58 PM Berlin Time (CEST, UTC+2)
+    private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string StartupValueName = "420ClanRpc";
+
+    private const string SingleInstanceMutexName = @"Local\420ClanRpc_SingleInstance_Mutex";
+
     private static readonly DateTime ServerCreatedAtUtc =
         DateTimeOffset.Parse("2026-08-24T18:58:00+02:00").UtcDateTime;
 
@@ -30,22 +41,106 @@ internal static class Program
 
     private static readonly HttpClient Http = CreateHttpClient();
 
+    private static Mutex? _singleInstanceMutex;
+    private static bool _ownsMutex;
+
     private static NotifyIcon? _trayIcon;
     private static ContextMenuStrip? _contextMenu;
+    private static ToolStripMenuItem? _versionItem;
     private static ToolStripMenuItem? _statusItem;
+    private static ToolStripMenuItem? _creditItem;
     private static ToolStripMenuItem? _toggleItem;
+    private static ToolStripMenuItem? _joinButtonItem;
+    private static ToolStripMenuItem? _startupItem;
     private static ToolStripMenuItem? _updateItem;
     private static System.Windows.Forms.Timer? _presenceTimer;
     private static System.Windows.Forms.Timer? _updateTimer;
 
     private static DiscordRpcClient? _rpc;
     private static bool _enabled = true;
+    private static bool _joinButtonEnabled = true;
     private static bool _isConnected;
     private static bool _isUpdating;
+
+    private static string GetConfigFilePath()
+    {
+        string appDataDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "420-clan-rpc");
+        return Path.Combine(appDataDir, "config.json");
+    }
+
+    private static AppConfig LoadConfig()
+    {
+        try
+        {
+            string path = GetConfigFilePath();
+            if (!File.Exists(path))
+            {
+                return new AppConfig();
+            }
+
+            string json = File.ReadAllText(path);
+            return JsonSerializer.Deserialize<AppConfig>(json) ?? new AppConfig();
+        }
+        catch
+        {
+            return new AppConfig();
+        }
+    }
+
+    private static void SaveConfig()
+    {
+        try
+        {
+            string path = GetConfigFilePath();
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            var config = new AppConfig
+            {
+                JoinDiscordButton = _joinButtonEnabled,
+                RichPresenceEnabled = _enabled
+            };
+
+            string json = JsonSerializer.Serialize(
+                config,
+                new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(path, json);
+        }
+        catch
+        {
+
+        }
+    }
 
     [STAThread]
     private static void Main()
     {
+        _singleInstanceMutex = new Mutex(initiallyOwned: false, name: SingleInstanceMutexName, createdNew: out _);
+        try
+        {
+            _ownsMutex = _singleInstanceMutex.WaitOne(TimeSpan.Zero, exitContext: false);
+        }
+        catch (AbandonedMutexException)
+        {
+            _ownsMutex = true;
+        }
+
+        if (!_ownsMutex)
+        {
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+            return;
+        }
+
+        AppConfig config = LoadConfig();
+        _joinButtonEnabled = config.JoinDiscordButton;
+        _enabled = config.RichPresenceEnabled;
+
         ApplicationConfiguration.Initialize();
 
         _trayIcon = new NotifyIcon
@@ -58,7 +153,10 @@ internal static class Program
         BuildContextMenu();
         _trayIcon.ContextMenuStrip = _contextMenu;
 
-        ConnectRpc();
+        if (_enabled)
+        {
+            ConnectRpc();
+        }
 
         _presenceTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
         _presenceTimer.Tick += (_, _) =>
@@ -84,6 +182,43 @@ internal static class Program
 
         Application.ApplicationExit += (_, _) => Cleanup();
         Application.Run();
+    }
+
+    private static bool IsStartWithWindowsEnabled()
+    {
+        try
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunRegistryPath, writable: false);
+            object? value = key?.GetValue(StartupValueName);
+            return value is string str && !string.IsNullOrWhiteSpace(str);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool SetStartWithWindows(bool enable)
+    {
+        try
+        {
+            using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunRegistryPath, writable: true);
+            if (enable)
+            {
+                string? exePath = Environment.ProcessPath;
+                if (string.IsNullOrWhiteSpace(exePath)) return false;
+                key.SetValue(StartupValueName, $"\"{exePath}\"");
+            }
+            else
+            {
+                key.DeleteValue(StartupValueName, throwOnMissingValue: false);
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static HttpClient CreateHttpClient()
@@ -122,6 +257,11 @@ internal static class Program
         return $"{ver.Major}.{ver.Minor}.{ver.Build}";
     }
 
+    private static string GetVersionLabel()
+    {
+        return $"Version: v{GetCurrentVersionString()}";
+    }
+
     private static string GetStatusLabel()
     {
         if (_isUpdating) return "Status: Updating...";
@@ -138,13 +278,55 @@ internal static class Program
 
     private static void BuildContextMenu()
     {
+        _versionItem = new ToolStripMenuItem(GetVersionLabel())
+        {
+            Enabled = false
+        };
+
         _statusItem = new ToolStripMenuItem(GetStatusLabel())
+        {
+            Enabled = false
+        };
+
+        _creditItem = new ToolStripMenuItem("Coded by InfoBlock")
         {
             Enabled = false
         };
 
         _toggleItem = new ToolStripMenuItem(_enabled ? "Disable Rich Presence" : "Enable Rich Presence");
         _toggleItem.Click += (_, _) => SetPresenceEnabled(!_enabled);
+
+        _joinButtonItem = new ToolStripMenuItem("Join Discord Button")
+        {
+            CheckOnClick = true,
+            Checked = _joinButtonEnabled
+        };
+        _joinButtonItem.CheckedChanged += (_, _) =>
+        {
+            if (_joinButtonItem is null) return;
+            _joinButtonEnabled = _joinButtonItem.Checked;
+            SaveConfig();
+            if (_enabled && !_isUpdating && _isConnected)
+            {
+                PushActivity();
+            }
+            SyncTrayUi();
+        };
+
+        _startupItem = new ToolStripMenuItem("Start with Windows")
+        {
+            CheckOnClick = true,
+            Checked = IsStartWithWindowsEnabled()
+        };
+        _startupItem.CheckedChanged += (_, _) =>
+        {
+            if (_startupItem is null) return;
+            bool desired = _startupItem.Checked;
+            if (!SetStartWithWindows(desired))
+            {
+                _startupItem.Checked = IsStartWithWindowsEnabled();
+            }
+        };
 
         _updateItem = new ToolStripMenuItem("Check for Updates");
         _updateItem.Click += async (_, _) => await CheckForUpdatesAsync();
@@ -159,8 +341,15 @@ internal static class Program
         _contextMenu = new ContextMenuStrip();
         _contextMenu.Items.AddRange(new ToolStripItem[]
         {
+            _versionItem,
+            new ToolStripSeparator(),
             _statusItem,
+            new ToolStripSeparator(),
+            _creditItem,
+            new ToolStripSeparator(),
             _toggleItem,
+            _joinButtonItem,
+            _startupItem,
             _updateItem,
             new ToolStripSeparator(),
             closeItem
@@ -176,6 +365,9 @@ internal static class Program
             string tip = GetCurrentTooltip();
             _trayIcon.Text = tip.Length > 127 ? tip[..127] : tip;
 
+            if (_versionItem is not null)
+                _versionItem.Text = GetVersionLabel();
+
             if (_statusItem is not null)
                 _statusItem.Text = GetStatusLabel();
 
@@ -183,6 +375,18 @@ internal static class Program
             {
                 _toggleItem.Text = _enabled ? "Disable Rich Presence" : "Enable Rich Presence";
                 _toggleItem.Enabled = !_isUpdating;
+            }
+
+            if (_joinButtonItem is not null)
+            {
+                _joinButtonItem.Checked = _joinButtonEnabled;
+                _joinButtonItem.Enabled = !_isUpdating;
+            }
+
+            if (_startupItem is not null)
+            {
+                _startupItem.Checked = IsStartWithWindowsEnabled();
+                _startupItem.Enabled = !_isUpdating;
             }
 
             if (_updateItem is not null)
@@ -255,7 +459,7 @@ internal static class Program
 
         try
         {
-            _rpc.SetPresence(new RichPresence
+            var presence = new RichPresence
             {
                 Details = "💚 One Clan. One Family. 420.",
                 State = "🌿 Stay High. Stay Loyal.",
@@ -267,16 +471,22 @@ internal static class Program
                 {
                     LargeImageKey = "420_clan",
                     LargeImageText = "420 CLAN 🌿 💚"
-                },
-                Buttons = new[]
+                }
+            };
+
+            if (_joinButtonEnabled && !string.IsNullOrWhiteSpace(ButtonUrl))
+            {
+                presence.Buttons = new[]
                 {
                     new DiscordRPC.Button
                     {
                         Label = ButtonLabel,
                         Url = ButtonUrl
                     }
-                }
-            });
+                };
+            }
+
+            _rpc.SetPresence(presence);
         }
         catch
         {
@@ -288,6 +498,7 @@ internal static class Program
     private static void SetPresenceEnabled(bool nextState)
     {
         _enabled = nextState;
+        SaveConfig();
 
         if (_enabled)
         {
@@ -474,5 +685,24 @@ internal static class Program
 
         _contextMenu?.Dispose();
         _contextMenu = null;
+
+        if (_singleInstanceMutex is not null)
+        {
+            if (_ownsMutex)
+            {
+                try
+                {
+                    _singleInstanceMutex.ReleaseMutex();
+                }
+                catch
+                {
+
+                }
+                _ownsMutex = false;
+            }
+
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+        }
     }
 }
