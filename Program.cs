@@ -121,18 +121,21 @@ internal static class Program
     private static void Main()
     {
         _singleInstanceMutex = new Mutex(initiallyOwned: false, name: SingleInstanceMutexName, createdNew: out _);
-        try
+        if (_singleInstanceMutex is not null)
         {
-            _ownsMutex = _singleInstanceMutex.WaitOne(TimeSpan.Zero, exitContext: false);
-        }
-        catch (AbandonedMutexException)
-        {
-            _ownsMutex = true;
+            try
+            {
+                _ownsMutex = _singleInstanceMutex.WaitOne(TimeSpan.Zero, exitContext: false);
+            }
+            catch (AbandonedMutexException)
+            {
+                _ownsMutex = true;
+            }
         }
 
         if (!_ownsMutex)
         {
-            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex?.Dispose();
             _singleInstanceMutex = null;
             return;
         }
@@ -261,11 +264,17 @@ internal static class Program
     {
         try
         {
-            string exePath = Environment.ProcessPath ?? Assembly.GetExecutingAssembly().Location;
-            Icon? extracted = Icon.ExtractAssociatedIcon(exePath);
-            if (extracted is not null)
+            string exePath = !string.IsNullOrWhiteSpace(Environment.ProcessPath)
+                ? Environment.ProcessPath
+                : Path.Combine(AppContext.BaseDirectory, AssetName);
+
+            if (File.Exists(exePath))
             {
-                return extracted;
+                Icon? extracted = Icon.ExtractAssociatedIcon(exePath);
+                if (extracted is not null)
+                {
+                    return extracted;
+                }
             }
         }
         catch
@@ -454,7 +463,6 @@ internal static class Program
                 else
                 {
                     _rpc.ClearPresence();
-                    _rpc.Synchronize();
                 }
                 SyncTrayUi();
             };
@@ -520,7 +528,6 @@ internal static class Program
             }
 
             _rpc.SetPresence(presence);
-            _rpc.Synchronize();
         }
         catch
         {
@@ -552,7 +559,6 @@ internal static class Program
                 if (_rpc is not null && !_rpc.IsDisposed)
                 {
                     _rpc.ClearPresence();
-                    _rpc.Synchronize();
                 }
             }
             catch
@@ -702,7 +708,6 @@ internal static class Program
             if (_rpc is not null && !_rpc.IsDisposed)
             {
                 _rpc.ClearPresence();
-                _rpc.Synchronize();
                 _rpc.Dispose();
             }
         }
