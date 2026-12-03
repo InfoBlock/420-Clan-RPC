@@ -1,14 +1,19 @@
-name: Build and Release EXE
+name: Build and Release EXE (Manual)
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g., 1.0.0 or 1.0.1)'
+        description: "Release version without leading v (e.g. 1.1.2)"
         required: true
         type: string
+      changelog:
+        description: "Release changelog / notes (Markdown supported)"
+        required: false
+        default: ""
+        type: string
       prerelease:
-        description: 'Mark as a GitHub prerelease?'
+        description: "Mark as a GitHub prerelease?"
         required: false
         default: false
         type: boolean
@@ -17,58 +22,45 @@ permissions:
   contents: write
 
 jobs:
-  build-win-x64:
+  build-and-release:
     runs-on: windows-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Normalize version and tag
-        id: ver
-        shell: pwsh
-        run: |
-          $raw = "${{ inputs.version }}".Trim()
-          $cleanVer = $raw -replace '^[vV]', ''
-          if ([string]::IsNullOrWhiteSpace($cleanVer)) {
-            throw "Version input cannot be empty."
-          }
-          $tag = "v$cleanVer"
-          "clean_version=$cleanVer" >> $env:GITHUB_OUTPUT
-          "tag=$tag" >> $env:GITHUB_OUTPUT
-
-      - name: Update Version in 420ClanRpc.csproj
-        shell: pwsh
-        run: |
-          $csprojPath = "420ClanRpc.csproj"
-          $ver = "${{ steps.ver.outputs.clean_version }}"
-          [xml]$xml = Get-Content $csprojPath
-          $propGroup = $xml.Project.PropertyGroup | Select-Object -First 1
-          if ($null -eq $propGroup.Version) {
-            $node = $xml.CreateElement("Version")
-            $node.InnerText = $ver
-            [void]$propGroup.AppendChild($node)
-          } else {
-            $propGroup.Version = $ver
-          }
-          $xml.Save((Resolve-Path $csprojPath))
-
-      - name: Setup .NET 8
+      - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: "8.0.x"
 
-      - name: Restore dependencies
-        run: dotnet restore
-
-      - name: Publish standalone 420-clan-rpc.exe
+      - name: Publish single-file EXE
         run: dotnet publish -c Release -o ./publish
 
-      - name: Create or update GitHub Release and upload EXE
+      - name: Prepare release body
+        id: notes
+        shell: pwsh
+        run: |
+          $version = "${{ inputs.version }}"
+          $customNotes = @'
+          ${{ inputs.changelog }}
+          '@.Trim()
+
+          if ([string]::IsNullOrWhiteSpace($customNotes)) {
+            $body = "## Release v$version`n`nStandalone Windows tray Rich Presence client for 420 Clan."
+          } else {
+            $body = $customNotes
+          }
+
+          $bodyFile = Join-Path $env:RUNNER_TEMP "release_notes.md"
+          Set-Content -Path $bodyFile -Value $body -Encoding utf8
+          "body_file=$bodyFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Create GitHub Release and upload EXE
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: 420 Clan Rich Presence ${{ steps.ver.outputs.tag }}
-          files: ./publish/420-clan-rpc.exe
+          tag_name: v${{ inputs.version }}
+          name: "420 Clan Rich Presence v${{ inputs.version }}"
+          body_path: ${{ steps.notes.outputs.body_file }}
           prerelease: ${{ inputs.prerelease }}
-          draft: false
+          files: publish/420-clan-rpc.exe
