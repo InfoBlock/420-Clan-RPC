@@ -140,6 +140,7 @@ internal static class Program
         AppConfig config = LoadConfig();
         _joinButtonEnabled = config.JoinDiscordButton;
         _enabled = config.RichPresenceEnabled;
+        SyncStartWithWindowsPath();
 
         ApplicationConfiguration.Initialize();
 
@@ -218,6 +219,31 @@ internal static class Program
         catch
         {
             return false;
+        }
+    }
+
+    private static void SyncStartWithWindowsPath()
+    {
+        if (!IsStartWithWindowsEnabled()) return;
+
+        try
+        {
+            string? exePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exePath)) return;
+
+            string expectedValue = $"\"{exePath}\"";
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunRegistryPath, writable: true);
+            if (key is null) return;
+
+            string? currentValue = key.GetValue(StartupValueName) as string;
+            if (!string.Equals(currentValue, expectedValue, StringComparison.OrdinalIgnoreCase))
+            {
+                key.SetValue(StartupValueName, expectedValue);
+            }
+        }
+        catch
+        {
+
         }
     }
 
@@ -428,7 +454,14 @@ internal static class Program
                 else
                 {
                     _rpc.ClearPresence();
+                    _rpc.Synchronize();
                 }
+                SyncTrayUi();
+            };
+
+            _rpc.OnClose += (_, _) =>
+            {
+                _isConnected = false;
                 SyncTrayUi();
             };
 
@@ -487,6 +520,7 @@ internal static class Program
             }
 
             _rpc.SetPresence(presence);
+            _rpc.Synchronize();
         }
         catch
         {
@@ -515,7 +549,11 @@ internal static class Program
         {
             try
             {
-                _rpc?.ClearPresence();
+                if (_rpc is not null && !_rpc.IsDisposed)
+                {
+                    _rpc.ClearPresence();
+                    _rpc.Synchronize();
+                }
             }
             catch
             {
@@ -664,6 +702,7 @@ internal static class Program
             if (_rpc is not null && !_rpc.IsDisposed)
             {
                 _rpc.ClearPresence();
+                _rpc.Synchronize();
                 _rpc.Dispose();
             }
         }
