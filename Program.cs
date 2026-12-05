@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text.Json;
@@ -11,6 +12,7 @@ internal sealed class AppConfig
 {
     public bool JoinDiscordButton { get; set; } = true;
     public bool RichPresenceEnabled { get; set; } = true;
+    public bool UseSessionTimestamp { get; set; } = false;
 }
 
 internal static class Program
@@ -18,6 +20,7 @@ internal static class Program
     private const string ClientId = "1540293363889217577";
     private const string ButtonLabel = "Join 420 Clan";
     private const string ButtonUrl = "https://discord.com/invite/Eh6weTmxfW";
+    private const string AuthorUrl = "https://blockbio.pages.dev";
 
     private const string GitHubOwner = "InfoBlock";
     private const string GitHubRepo = "420-discord-rpc";
@@ -30,6 +33,8 @@ internal static class Program
 
     private static readonly DateTime ServerCreatedAtUtc =
         DateTimeOffset.Parse("2026-08-24T18:58:00+02:00").UtcDateTime;
+
+    private static readonly DateTime SessionStartedAtUtc = DateTime.UtcNow;
 
     private static readonly Dictionary<string, string> Tooltips = new()
     {
@@ -49,9 +54,13 @@ internal static class Program
     private static ToolStripMenuItem? _versionItem;
     private static ToolStripMenuItem? _statusItem;
     private static ToolStripMenuItem? _creditItem;
+    private static ToolStripMenuItem? _openDiscordItem;
     private static ToolStripMenuItem? _toggleItem;
+    private static ToolStripMenuItem? _refreshItem;
     private static ToolStripMenuItem? _joinButtonItem;
+    private static ToolStripMenuItem? _sessionTimerItem;
     private static ToolStripMenuItem? _startupItem;
+    private static ToolStripMenuItem? _openConfigFolderItem;
     private static ToolStripMenuItem? _updateItem;
     private static System.Windows.Forms.Timer? _presenceTimer;
     private static System.Windows.Forms.Timer? _updateTimer;
@@ -59,15 +68,20 @@ internal static class Program
     private static DiscordRpcClient? _rpc;
     private static bool _enabled = true;
     private static bool _joinButtonEnabled = true;
+    private static bool _useSessionTimestamp;
     private static bool _isConnected;
     private static bool _isUpdating;
 
-    private static string GetConfigFilePath()
+    private static string GetConfigDirectoryPath()
     {
-        string appDataDir = Path.Combine(
+        return Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "420-clan-rpc");
-        return Path.Combine(appDataDir, "config.json");
+    }
+
+    private static string GetConfigFilePath()
+    {
+        return Path.Combine(GetConfigDirectoryPath(), "config.json");
     }
 
     private static AppConfig LoadConfig()
@@ -103,7 +117,8 @@ internal static class Program
             var config = new AppConfig
             {
                 JoinDiscordButton = _joinButtonEnabled,
-                RichPresenceEnabled = _enabled
+                RichPresenceEnabled = _enabled,
+                UseSessionTimestamp = _useSessionTimestamp
             };
 
             string json = JsonSerializer.Serialize(
@@ -114,6 +129,65 @@ internal static class Program
         catch
         {
 
+        }
+    }
+
+    private static void OpenUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+
+        }
+    }
+
+    private static void OpenConfigFolder()
+    {
+        try
+        {
+            string dir = GetConfigDirectoryPath();
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{dir}\"",
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+
+        }
+    }
+
+    private static void ShowTrayNotification(string title, string message, ToolTipIcon icon = ToolTipIcon.Info)
+    {
+        if (_trayIcon is null) return;
+
+        void Show()
+        {
+            _trayIcon.BalloonTipTitle = title;
+            _trayIcon.BalloonTipText = message;
+            _trayIcon.BalloonTipIcon = icon;
+            _trayIcon.ShowBalloonTip(3500);
+        }
+
+        if (_contextMenu is not null && _contextMenu.IsHandleCreated && _contextMenu.InvokeRequired)
+        {
+            _contextMenu.Invoke(Show);
+        }
+        else
+        {
+            Show();
         }
     }
 
@@ -129,6 +203,7 @@ internal static class Program
             }
             catch (AbandonedMutexException)
             {
+
                 _ownsMutex = true;
             }
         }
@@ -143,6 +218,7 @@ internal static class Program
         AppConfig config = LoadConfig();
         _joinButtonEnabled = config.JoinDiscordButton;
         _enabled = config.RichPresenceEnabled;
+        _useSessionTimestamp = config.UseSessionTimestamp;
         SyncStartWithWindowsPath();
 
         ApplicationConfiguration.Initialize();
@@ -162,7 +238,7 @@ internal static class Program
             ConnectRpc();
         }
 
-        _presenceTimer = new System.Windows.Forms.Timer { Interval = 15_000 };
+        _presenceTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
         _presenceTimer.Tick += (_, _) =>
         {
             if (!_enabled || _isUpdating) return;
@@ -179,10 +255,10 @@ internal static class Program
         _presenceTimer.Start();
 
         _updateTimer = new System.Windows.Forms.Timer { Interval = 60 * 60 * 1000 };
-        _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync();
+        _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(manualCheck: false);
         _updateTimer.Start();
 
-        _ = CheckForUpdatesAsync();
+        _ = CheckForUpdatesAsync(manualCheck: false);
 
         Application.ApplicationExit += (_, _) => Cleanup();
         Application.Run();
@@ -323,13 +399,17 @@ internal static class Program
             Enabled = false
         };
 
-        _creditItem = new ToolStripMenuItem("Coded by InfoBlock")
-        {
-            Enabled = false
-        };
+        _creditItem = new ToolStripMenuItem("Coded by InfoBlock");
+        _creditItem.Click += (_, _) => OpenUrl(AuthorUrl);
+
+        _openDiscordItem = new ToolStripMenuItem("Open 420 Clan Discord");
+        _openDiscordItem.Click += (_, _) => OpenUrl(ButtonUrl);
 
         _toggleItem = new ToolStripMenuItem(_enabled ? "Disable Rich Presence" : "Enable Rich Presence");
         _toggleItem.Click += (_, _) => SetPresenceEnabled(!_enabled);
+
+        _refreshItem = new ToolStripMenuItem("Refresh Presence");
+        _refreshItem.Click += (_, _) => RefreshPresence();
 
         _joinButtonItem = new ToolStripMenuItem("Join Discord Button")
         {
@@ -340,6 +420,23 @@ internal static class Program
         {
             if (_joinButtonItem is null) return;
             _joinButtonEnabled = _joinButtonItem.Checked;
+            SaveConfig();
+            if (_enabled && !_isUpdating && _isConnected)
+            {
+                PushActivity();
+            }
+            SyncTrayUi();
+        };
+
+        _sessionTimerItem = new ToolStripMenuItem("Session Elapsed Time")
+        {
+            CheckOnClick = true,
+            Checked = _useSessionTimestamp
+        };
+        _sessionTimerItem.CheckedChanged += (_, _) =>
+        {
+            if (_sessionTimerItem is null) return;
+            _useSessionTimestamp = _sessionTimerItem.Checked;
             SaveConfig();
             if (_enabled && !_isUpdating && _isConnected)
             {
@@ -363,8 +460,11 @@ internal static class Program
             }
         };
 
+        _openConfigFolderItem = new ToolStripMenuItem("Open Config Folder");
+        _openConfigFolderItem.Click += (_, _) => OpenConfigFolder();
+
         _updateItem = new ToolStripMenuItem("Check for Updates");
-        _updateItem.Click += async (_, _) => await CheckForUpdatesAsync();
+        _updateItem.Click += async (_, _) => await CheckForUpdatesAsync(manualCheck: true);
 
         var closeItem = new ToolStripMenuItem("Close");
         closeItem.Click += (_, _) =>
@@ -381,10 +481,14 @@ internal static class Program
             _statusItem,
             new ToolStripSeparator(),
             _creditItem,
+            _openDiscordItem,
             new ToolStripSeparator(),
             _toggleItem,
+            _refreshItem,
             _joinButtonItem,
+            _sessionTimerItem,
             _startupItem,
+            _openConfigFolderItem,
             _updateItem,
             new ToolStripSeparator(),
             closeItem
@@ -412,10 +516,21 @@ internal static class Program
                 _toggleItem.Enabled = !_isUpdating;
             }
 
+            if (_refreshItem is not null)
+            {
+                _refreshItem.Enabled = !_isUpdating;
+            }
+
             if (_joinButtonItem is not null)
             {
                 _joinButtonItem.Checked = _joinButtonEnabled;
                 _joinButtonItem.Enabled = !_isUpdating;
+            }
+
+            if (_sessionTimerItem is not null)
+            {
+                _sessionTimerItem.Checked = _useSessionTimestamp;
+                _sessionTimerItem.Enabled = !_isUpdating;
             }
 
             if (_startupItem is not null)
@@ -503,13 +618,15 @@ internal static class Program
 
         try
         {
+            DateTime startTimestamp = _useSessionTimestamp ? SessionStartedAtUtc : ServerCreatedAtUtc;
+
             var presence = new RichPresence
             {
                 Details = "💚 One Clan. One Family. 420.",
                 State = "🌿 Stay High. Stay Loyal.",
                 Timestamps = new Timestamps
                 {
-                    Start = ServerCreatedAtUtc
+                    Start = startTimestamp
                 },
                 Assets = new Assets
                 {
@@ -537,6 +654,20 @@ internal static class Program
             _isConnected = false;
             SyncTrayUi();
         }
+    }
+
+    private static void RefreshPresence()
+    {
+        if (_isUpdating) return;
+
+        if (!_enabled)
+        {
+            SetPresenceEnabled(true);
+            return;
+        }
+
+        ConnectRpc();
+        SyncTrayUi();
     }
 
     private static void SetPresenceEnabled(bool nextState)
@@ -573,12 +704,29 @@ internal static class Program
         SyncTrayUi();
     }
 
-    private static async Task CheckForUpdatesAsync()
+    private static async Task CheckForUpdatesAsync(bool manualCheck)
     {
-        if (_isUpdating) return;
+        if (_isUpdating)
+        {
+            if (manualCheck)
+            {
+                ShowTrayNotification("420 Clan Rich Presence", "An update is already in progress.");
+            }
+            return;
+        }
 
         string? exePath = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) return;
+        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+        {
+            if (manualCheck)
+            {
+                ShowTrayNotification(
+                    "420 Clan Rich Presence",
+                    "Could not determine the executable path to update.",
+                    ToolTipIcon.Warning);
+            }
+            return;
+        }
 
         try
         {
@@ -589,14 +737,56 @@ internal static class Program
             using JsonDocument doc = JsonDocument.Parse(json);
             JsonElement root = doc.RootElement;
 
-            if (!root.TryGetProperty("tag_name", out JsonElement tagElement)) return;
-            string? latestTag = tagElement.GetString();
-            if (string.IsNullOrWhiteSpace(latestTag)) return;
+            if (!root.TryGetProperty("tag_name", out JsonElement tagElement))
+            {
+                if (manualCheck)
+                {
+                    ShowTrayNotification(
+                        "420 Clan Rich Presence",
+                        "No published releases found on GitHub.",
+                        ToolTipIcon.Info);
+                }
+                return;
+            }
 
-            if (!IsNewerVersion(latestTag, GetCurrentVersionString())) return;
+            string? latestTag = tagElement.GetString();
+            if (string.IsNullOrWhiteSpace(latestTag))
+            {
+                if (manualCheck)
+                {
+                    ShowTrayNotification(
+                        "420 Clan Rich Presence",
+                        "Could not read the latest release tag.",
+                        ToolTipIcon.Warning);
+                }
+                return;
+            }
+
+            string currentVersion = GetCurrentVersionString();
+            if (!IsNewerVersion(latestTag, currentVersion))
+            {
+                if (manualCheck)
+                {
+                    ShowTrayNotification(
+                        "420 Clan Rich Presence",
+                        $"You're up to date (v{currentVersion}).",
+                        ToolTipIcon.Info);
+                }
+                return;
+            }
 
             if (!root.TryGetProperty("assets", out JsonElement assetsElement) ||
-                assetsElement.ValueKind != JsonValueKind.Array) return;
+                assetsElement.ValueKind != JsonValueKind.Array)
+            {
+                if (manualCheck)
+                {
+                    ShowTrayNotification(
+                        "420 Clan Rich Presence",
+                        $"Release {latestTag} has no downloadable assets yet.",
+                        ToolTipIcon.Warning);
+                }
+                return;
+            }
 
             string? downloadUrl = null;
             foreach (JsonElement asset in assetsElement.EnumerateArray())
@@ -610,10 +800,25 @@ internal static class Program
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(downloadUrl)) return;
+            if (string.IsNullOrWhiteSpace(downloadUrl))
+            {
+                if (manualCheck)
+                {
+                    ShowTrayNotification(
+                        "420 Clan Rich Presence",
+                        $"Release {latestTag} does not include {AssetName}.",
+                        ToolTipIcon.Warning);
+                }
+                return;
+            }
 
             _isUpdating = true;
             SyncTrayUi();
+
+            ShowTrayNotification(
+                "420 Clan Rich Presence",
+                $"Downloading update {latestTag}...",
+                ToolTipIcon.Info);
 
             string? exeDir = Path.GetDirectoryName(exePath);
             if (string.IsNullOrWhiteSpace(exeDir)) return;
@@ -632,6 +837,14 @@ internal static class Program
         {
             _isUpdating = false;
             SyncTrayUi();
+
+            if (manualCheck)
+            {
+                ShowTrayNotification(
+                    "420 Clan Rich Presence",
+                    "Failed to check for updates. Please check your internet connection.",
+                    ToolTipIcon.Warning);
+            }
         }
     }
 
@@ -681,16 +894,16 @@ internal static class Program
 
         File.WriteAllText(batPath, batContent);
 
-        var psi = new System.Diagnostics.ProcessStartInfo
+        var psi = new ProcessStartInfo
         {
             FileName = "cmd.exe",
             Arguments = $"/c \"{batPath}\"",
             UseShellExecute = false,
             CreateNoWindow = true,
-            WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
+            WindowStyle = ProcessWindowStyle.Hidden
         };
 
-        System.Diagnostics.Process.Start(psi);
+        Process.Start(psi);
 
         Cleanup();
         Application.Exit();
@@ -743,7 +956,7 @@ internal static class Program
                 }
                 catch
                 {
-                    // Ignore release errors if not owned on current thread
+
                 }
                 _ownsMutex = false;
             }
