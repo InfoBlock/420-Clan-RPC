@@ -11,12 +11,11 @@ A lightweight, single-instance Windows system tray utility built with **.NET 10*
 
 ## Features
 
-- **Custom Discord Rich Presence:** Displays `💚 One Clan. One Family. 420.` and `🌿 Stay High. Stay Loyal.` with the `420_clan` artwork, active client version tooltip, and an optional **Join 420 Clan** invite button.
-- **Flexible Elapsed Timer:** Switch between **Clan Age** (counting up from the server's founding on August 24, 2026) and **Session Elapsed Time** (counting from app launch).
-- **Single-Instance & Auto-Reconnect:** Uses a named Windows `Mutex` to prevent duplicate instances and automatically re-establishes IPC connections when Discord restarts.
-- **System Tray Controls:** Manage everything from the notification area—toggle Rich Presence, refresh the connection on demand, toggle the Discord invite button, toggle automatic updates, switch elapsed timer modes, open the Discord invite or config folder, and enable **Start with Windows**.
-- **Configurable GitHub Release Updates:** Checks `InfoBlock/420-discord-rpc` on launch and every hour, sending a single tray notification per available version and downloading/replacing `420 Clan.exe` automatically when **Auto Updates** is enabled.
-- **Self-Healing Startup Path:** Automatically keeps the `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`420ClanRpc`) registry entry synced with the executable's current path.
+- **Discord Rich Presence:** Displays clan status details, state text, optional **Join 420 Clan** button, and either server creation elapsed time (`2026-08-24T18:58:00+02:00`) or current session elapsed time.
+- **System Tray Controls:** Toggle Rich Presence, force a presence refresh, toggle the invite button, switch elapsed time mode, toggle auto-updates, toggle **Start with Windows**, open the config folder, or check for updates manually.
+- **Single-Instance Guard:** Uses a named mutex (`Local\420ClanRpc_SingleInstance_Mutex`) so only one instance runs at a time.
+- **Self-Updating & Asset Normalization:** Checks `https://api.github.com/repos/InfoBlock/420-discord-rpc/releases/latest` for `420.Clan.exe`, verifies download size and optional SHA-256 digest, replaces/outputs `420 Clan.exe`, and cleans up legacy `420-clan-rpc.exe` binaries during restart.
+- **Rate-Limit Backoff & Diagnostics:** Respects GitHub API rate limits (`403` / `429`) until reset and supports opt-in diagnostic logging to `%LocalAppData%\420-clan-rpc\app.log`.
 
 ---
 
@@ -68,8 +67,15 @@ Default Configuration
   "JoinDiscordButton": true,
   "RichPresenceEnabled": true,
   "UseSessionTimestamp": false,
-  "AutoUpdateEnabled": true
+  "AutoUpdateEnabled": true,
+  "DiagnosticLogging": false
 }
+```
+
+When **(Diagnostic Log (app.log)** is enabled in the tray menu (or `"DiagnosticLogging: true` in `config.json`, timestamped logs are written to:
+
+```text
+%LocalAppData%\420-clan-rpc\app.log
 ```
 
 | Key                     | Type | State | Description                                                                        |
