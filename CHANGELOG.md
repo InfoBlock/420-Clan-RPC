@@ -1,13 +1,12 @@
-## [1.1.7] - 2026-12-05
+## [1.1.8] - 2026-12-05
 
-### Changed
-- Updated `AssetName` to `420 Clan.exe` and aligned local single-file builds with .NET 10.
-- Switched to manual local publishing and GitHub Release uploads without a GitHub Actions workflow.
+### Added
+- Added GitHub API rate-limit detection (`403` / `429` with `X-RateLimit-Remaining` / `X-RateLimit-Reset` / `Retry-After`) and backoff handling in `CheckForUpdatesAsync()`.
+- Added file size and optional SHA-256 integrity verification (`VerifyDownloadedFileAsync()`) for downloaded `.new` release binaries before replacing `420 Clan.exe`.
+- Added opt-in diagnostic logging (`DiagnosticLogging` in `config.json` and **Diagnostic Log (app.log)** in the tray menu) writing timestamped entries to `%LocalAppData%\420-clan-rpc\app.log`.
 
-### Fixed
-- Added cleanup in `ApplyDownloadedExeAndRestart()` to remove legacy `420-clan-rpc.exe` binaries after replacing with `420 Clan.exe`.
-
-[unreleased]: https://github.com/InfoBlock/420-discord-rpc/compare/v1.1.7...HEAD
+[unreleased]: https://github.com/InfoBlock/420-discord-rpc/compare/v1.1.8...HEAD
+[1.1.8]: https://github.com/InfoBlock/420-discord-rpc/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/InfoBlock/420-discord-rpc/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/InfoBlock/420-discord-rpc/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/InfoBlock/420-discord-rpc/compare/v1.1.4...v1.1.5
