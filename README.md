@@ -5,7 +5,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D6?logo=windows&logoColor=white)](#installation)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A lightweight, single-instance Windows system tray utility built with **.NET 10** and **Windows Forms** that displays custom **420 Clan** Discord Rich Presence (`420-clan-rpc.exe`).
+A lightweight, single-instance Windows system tray utility built with **.NET 10** and **Windows Forms** that displays custom **420 Clan** Discord Rich Presence (`420 Clan.exe`).
 
 ---
 
