@@ -162,7 +162,7 @@ internal static class Program
             ConnectRpc();
         }
 
-        _presenceTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
+        _presenceTimer = new System.Windows.Forms.Timer { Interval = 15_000 };
         _presenceTimer.Tick += (_, _) =>
         {
             if (!_enabled || _isUpdating) return;
@@ -446,9 +446,12 @@ internal static class Program
 
         try
         {
+            _isConnected = false;
+
             if (_rpc is not null && !_rpc.IsDisposed)
             {
                 _rpc.Dispose();
+                _rpc = null;
             }
 
             _rpc = new DiscordRpcClient(ClientId);
@@ -462,7 +465,7 @@ internal static class Program
                 }
                 else
                 {
-                    _rpc.ClearPresence();
+                    _rpc?.ClearPresence();
                 }
                 SyncTrayUi();
             };
@@ -511,7 +514,7 @@ internal static class Program
                 Assets = new Assets
                 {
                     LargeImageKey = "420_clan",
-                    LargeImageText = $"420 CLAN 🌿💚 (v{GetCurrentVersionString()})"
+                    LargeImageText = $"420 CLAN 🌿 💚 (v{GetCurrentVersionString()})"
                 }
             };
 
@@ -740,7 +743,7 @@ internal static class Program
                 }
                 catch
                 {
-
+                    // Ignore release errors if not owned on current thread
                 }
                 _ownsMutex = false;
             }
