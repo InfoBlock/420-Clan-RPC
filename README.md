@@ -14,8 +14,8 @@ A lightweight, single-instance Windows system tray utility built with **.NET 8**
 - **Custom Discord Rich Presence:** Displays `💚 One Clan. One Family. 420.` and `🌿 Stay High. Stay Loyal.` with the `420_clan` artwork, active client version tooltip, and an optional **Join 420 Clan** invite button.
 - **Flexible Elapsed Timer:** Switch between **Clan Age** (counting up from the server's founding on August 24, 2026) and **Session Elapsed Time** (counting from app launch).
 - **Single-Instance & Auto-Reconnect:** Uses a named Windows `Mutex` to prevent duplicate instances and automatically re-establishes IPC connections when Discord restarts.
-- **System Tray Controls:** Manage everything from the notification area—toggle Rich Presence, refresh the connection on demand, toggle the Discord invite button, open the Discord invite or config folder, and enable **Start with Windows**.
-- **Automatic GitHub Release Updates:** Checks `InfoBlock/420-discord-rpc` on launch and every hour, downloading and replacing `420-clan-rpc.exe` automatically when a newer release is published.
+- **System Tray Controls:** Manage everything from the notification area—toggle Rich Presence, refresh the connection on demand, toggle the Discord invite button, toggle automatic updates, switch elapsed timer modes, open the Discord invite or config folder, and enable **Start with Windows**.
+- **Configurable GitHub Release Updates:** Checks `InfoBlock/420-discord-rpc` on launch and every hour, sending a single tray notification per available version and downloading/replacing `420 Clan.exe` automatically when **Auto Updates** is enabled.
 - **Self-Healing Startup Path:** Automatically keeps the `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`420ClanRpc`) registry entry synced with the executable's current path.
 
 ---
@@ -23,12 +23,12 @@ A lightweight, single-instance Windows system tray utility built with **.NET 8**
 ## Installation
 
 1. Go to the [**Releases**](https://github.com/InfoBlock/420-discord-rpc/releases/latest) page.
-2. Download **`420-clan-rpc.exe`**.
-3. Move `420-clan-rpc.exe` to a permanent folder (for example, `C:\Users\<YourName>\Apps\420-clan-rpc\`).
-4. Double-click `420-clan-rpc.exe` to launch it in your Windows system tray.
+2. Download **`420 Clan.exe`**.
+3. Move `420 Clan.exe` to a permanent folder (for example, `C:\Users\<YourName>\Apps\420-clan-rpc\`).
+4. Double-click `420 Clan.exe` to launch it in your Windows system tray.
 5. *(Optional)* Right-click the tray icon and enable **Start with Windows**.
 
-> **Note:** `420-clan-rpc.exe` is published as a self-contained single-file Windows x64 executable—no separate .NET runtime installation is required.
+> **Note:** `420 Clan.exe` is published as a self-contained single-file Windows x64 executable—no separate .NET runtime installation is required.
 
 ---
 
@@ -41,11 +41,12 @@ Right-click the **420 Clan Rich Presence** icon in the Windows system tray to ac
 | **Version: vX.Y.Z** | Displays the currently running executable version. |
 | **Status: ...** | Shows live connection state (`Connected`, `Disconnected`, `Disabled`, or `Updating...`). |
 | **Coded by InfoBlock** | Opens [github.com/InfoBlock](https://github.com/InfoBlock) in your default browser. |
-| **Open 420 Clan Discord** | Opens the official 420 Clan Discord invite link. |
+| **Open 420 Clan Discord** | Opens the official **420 Clan** Discord invite link. |
 | **Enable / Disable Rich Presence** | Toggles Discord Rich Presence on or off and saves your choice. |
 | **Refresh Presence** | Forces a fresh Discord IPC handshake and pushes your presence immediately. |
 | **Join Discord Button** | Shows or hides the **Join 420 Clan** button on your Discord profile card. |
-| **Session Elapsed Time** | Switches the elapsed timer between **Session Start** (checked) and **Clan Founding Date** (unchecked). |
+| **Session Elapsed Time** | Switches the elapsed timer between **Session Start** (`true`) and **Clan Founding Date** (`false`). |
+| **Auto Updates** | Enables or pauses automatic downloading and installation of newer GitHub Releases. |
 | **Start with Windows** | Adds or removes the `420ClanRpc` startup entry in `HKCU\...\Run`. |
 | **Open Config Folder** | Opens `%LocalAppData%\420-clan-rpc` in Windows Explorer. |
 | **Check for Updates** | Manually checks GitHub Releases for a newer version with tray balloon feedback. |
@@ -66,7 +67,8 @@ Default Configuration
 {
   "JoinDiscordButton": true,
   "RichPresenceEnabled": true,
-  "UseSessionTimestamp": false
+  "UseSessionTimestamp": false,
+  "AutoUpdateEnabled": true
 }
 ```
 
@@ -75,6 +77,7 @@ Default Configuration
 | **JoinDiscordButton**   | bool | true  | Attaches the Join 420 Clan button to your Discord activity.                        |
 | **RichPresenceEnabled** | bool | true  | Controls whether Rich Presence connects and broadcasts on startup.                 |
 | **UseSessionTimestamp** | bool | false | `false` = Clan founding timestamp (`Aug 24, 2026`); `true` = App launch timestamp. |
+| **AutoUpdateEnabled**   | bool | true  | Automatically downloads and installs newer GitHub Releases when available.         |
 
 ---
 
